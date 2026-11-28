@@ -7988,8 +7988,17 @@ function People({members,setMembers,visitors,setVisitors,attendance,giving,setGi
     else setVisitors([{...form,id,type:"Visitor"},...visitors]);
     setModal(false); setForm(blankForm());
   };
-  const openDetail = p => {
-    setDetail({...p,_type:tab});
+  // Open a profile requested from another page (e.g. Alerts)
+  useEffect(()=>{
+    const req = (window as any).__openPersonId__;
+    if(!req) return;
+    (window as any).__openPersonId__ = null;
+    const list = req.type==="visitors" ? visitors : members;
+    const p = (list||[]).find((x:any)=>String(x.id)===String(req.id));
+    if(p){ if(tab!==req.type) setTab(req.type); openDetail(p, req.type); }
+  },[]);
+  const openDetail = (p, typeOverride?) => {
+    setDetail({...p,_type:typeOverride||tab});
     // Normalize spouse: support legacy spouseName string + new spouseFirst/Last/spouseId
     const spF = p.spouseFirst||(p.spouseName?p.spouseName.trim().split(" ")[0]:"");
     const spL = p.spouseLast||(p.spouseName?p.spouseName.trim().split(" ").slice(1).join(" "):"");
@@ -14075,7 +14084,7 @@ function AddMemberPage({members,setMembers,visitors,setVisitors,currentUser,role
 }
 
 // ── ALERTS PAGE ──
-function AlertPage({members,visitors,giving,checkIns,kidsCheckIns,children,visitRecords}:any){
+function AlertPage({members,visitors,giving,checkIns,kidsCheckIns,children,visitRecords,setView}:any){
   const [tab,setTab] = useState(0);
   const TABS = ["Absent Members","Low Giving","Phone Directory","Absent Children","Birthdays","Outstanding Visits"];
 
@@ -14093,6 +14102,17 @@ function AlertPage({members,visitors,giving,checkIns,kidsCheckIns,children,visit
   // Open SMS / Email via global helpers
   const sms  = (p:any) => { if(p.phone)(window as any).__openSmsComposer__?.({to:p.phone, toName:p.first+" "+p.last}); else alert("No phone on file."); };
   const email= (p:any) => { if(p.email)(window as any).__openEmailComposer__?.({to:p.email, toName:p.first+" "+p.last}); else alert("No email on file."); };
+
+  // Open a person's profile on the People page
+  const openPerson = (p:any, type:"members"|"visitors") => {
+    if(!p||p.id==null||!setView) return;
+    (window as any).__peopleTab__ = type;
+    (window as any).__openPersonId__ = {id:p.id, type};
+    setView("people");
+  };
+  const NameLink = ({p,type}:{p:any,type:"members"|"visitors"}) => (
+    <button onClick={()=>openPerson(p,type)} title="Open profile" style={{background:"none",border:"none",padding:0,cursor:"pointer",fontWeight:500,fontSize:13,color:N,textAlign:"left",textDecoration:"underline",textDecorationStyle:"dotted",textDecorationColor:N+"66"}}>{p.first} {p.last}</button>
+  );
 
   // ── TAB 1: Members missing 4 consecutive Sunday Morning services ──
   const absentMembers = (() => {
@@ -14232,7 +14252,7 @@ function AlertPage({members,visitors,giving,checkIns,kidsCheckIns,children,visit
                   <tbody>
                     {absentMembers.map((m:any)=>(
                       <tr key={m.id} style={TR}>
-                        <TD><div style={{fontWeight:500}}>{m.first} {m.last}</div></TD>
+                        <TD><NameLink p={m} type="members"/></TD>
                         <TD>{m.phone||<span style={{color:MU}}>—</span>}</TD>
                         <TD>{m.email||<span style={{color:MU}}>—</span>}</TD>
                         <TD><ActBtns p={m}/></TD>
@@ -14265,7 +14285,7 @@ function AlertPage({members,visitors,giving,checkIns,kidsCheckIns,children,visit
                   <tbody>
                     {lowGivers.map((m:any)=>(
                       <tr key={m.id} style={TR}>
-                        <TD><div style={{fontWeight:500}}>{m.first} {m.last}</div>{m.phone&&<div style={{fontSize:11,color:MU}}>{m.phone}</div>}</TD>
+                        <TD><NameLink p={m} type="members"/>{m.phone&&<div style={{fontSize:11,color:MU}}>{m.phone}</div>}</TD>
                         <TD><span style={{fontWeight:600,color:AM}}>{m.giftCount}</span></TD>
                         <TD style={{fontWeight:500,color:N}}>{f$(m.giftTotal)}</TD>
                         <TD style={{color:MU,fontSize:12}}>{(m.giftDates||[]).map((d:string)=>fd(d)).join(", ")}</TD>
@@ -14298,7 +14318,7 @@ function AlertPage({members,visitors,giving,checkIns,kidsCheckIns,children,visit
                   <tbody>
                     {phoneList.map((m:any)=>(
                       <tr key={m.id} style={TR}>
-                        <TD><div style={{fontWeight:500}}>{m.first} {m.last}</div></TD>
+                        <TD><NameLink p={m} type="members"/></TD>
                         <TD style={{fontWeight:500,color:N}}>{m.phone}</TD>
                         <TD>{m.email||<span style={{color:MU}}>—</span>}</TD>
                         <TD><ActBtns p={m}/></TD>
@@ -14367,7 +14387,7 @@ function AlertPage({members,visitors,giving,checkIns,kidsCheckIns,children,visit
                         <tr key={m.id} style={TR}>
                           <TD>
                             <div style={{display:"flex",alignItems:"center",gap:8}}>
-                              <span style={{fontWeight:500}}>{m.first} {m.last}</span>
+                              <NameLink p={m} type="members"/>
                               {isToday&&<span style={{background:AM,color:"#fff",borderRadius:10,fontSize:10,padding:"1px 7px",fontWeight:600}}>Today! 🎂</span>}
                             </div>
                           </TD>
@@ -14413,7 +14433,7 @@ function AlertPage({members,visitors,giving,checkIns,kidsCheckIns,children,visit
                       return (
                         <tr key={r.id} style={TR}>
                           <TD>
-                            <div style={{fontWeight:500}}>{v.first} {v.last}</div>
+                            <NameLink p={v} type="visitors"/>
                             {v.phone&&<div style={{fontSize:11,color:MU}}>{v.phone}</div>}
                           </TD>
                           <TD>
@@ -16105,7 +16125,7 @@ export default function App({churchId,churchName,adminFirst,adminLast,onSignOut,
           {!isMemberPortal && view==="email" && <EmailCenter emailLog={emailLog} setEmailLog={setEmailLog} emailTemplates={emailTemplates} setEmailTemplates={setEmailTemplates} emailConfig={emailConfig} setEmailConfig={setEmailConfig} members={members} visitors={visitors} cs={churchSettings} onCompose={()=>openEmailComposer({})} onBulkCompose={()=>openBulkEmailComposer({recipients:members.filter(m=>m.email).map(m=>({name:m.first+" "+m.last,first:m.first,last:m.last,email:m.email}))})}/>}
           {!isMemberPortal && view==="access" && <Access members={members} users={users} setUsers={setUsers} roles={roles} setRoles={setRoles} permissions={permissions} setPermissions={setPermissions} portalMembers={portalMembers} setPortalMembers={setPortalMembers} currentUser={currentUser} churchId={churchId}/>}
           {!isMemberPortal && view==="ai" && <AIAssist aiChat={aiChat} setAiChat={setAiChat} members={members} setMembers={setMembers} visitors={visitors} setVisitors={setVisitors} attendance={attendance} setAttendance={setAttendance} giving={giving} setGiving={setGiving} prayers={prayers} setView={setView} isMobile={isMobile} prospects={prospects}/>}
-          {!isMemberPortal && view==="alerts" && <AlertPage members={members} visitors={visitors} giving={giving} checkIns={checkIns} kidsCheckIns={kidsCheckIns} children={children} visitRecords={visitRecords}/>}
+          {!isMemberPortal && view==="alerts" && <AlertPage setView={setView} members={members} visitors={visitors} giving={giving} checkIns={checkIns} kidsCheckIns={kidsCheckIns} children={children} visitRecords={visitRecords}/>}
           {!isMemberPortal && view==="manual" && <ManualPage/>}
         </div>
       </div>
